@@ -1,0 +1,145 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (integer). Defaults to the latest NvidiaControlPanelDotNET_<n> tag + 1, starting at 1.
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: nvcp-publish
+  cancel-in-progress: false
+
+env:
+  APP_NAME: NvidiaControlPanelDotNET
+
+jobs:
+  publish:
+    name: Publish Release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Plan Version
+        id: plan
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          git fetch --tags --force origin
+          previous_tag="$(git tag --list "${APP_NAME}_*" --sort=-v:refname | head -n 1)"
+          if [ -n "$REQUESTED_VERSION" ]; then
+            version="$REQUESTED_VERSION"
+          elif [ -n "$previous_tag" ]; then
+            version=$(( ${previous_tag#"${APP_NAME}_"} + 1 ))
+          else
+            version=1
+          fi
+
+          if ! [[ "$version" =~ ^[0-9]+$ ]]; then
+            echo "Version must be an integer, got '$version'." >&2
+            exit 1
+          fi
+
+          tag="${APP_NAME}_${version}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists." >&2
+            exit 1
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "previous_tag=$previous_tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing $tag (previous: ${previous_tag:-none})"
+
+      - name: Publish Self-Contained Executable
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          dotnet publish "src/$APP_NAME/$APP_NAME.csproj" \
+            -p:PublishProfile=win-x64 \
+            -p:PublishDir="$GITHUB_WORKSPACE/.artifacts/publish/" \
+            -p:Version="$VERSION.0.0" \
+            -p:InformationalVersion="$VERSION+$GITHUB_SHA" \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -p:ContinuousIntegrationBuild=true
+
+          ./.artifacts/publish/$APP_NAME.exe --selftest || echo "Self-test needs an NVIDIA driver; hosted runners have none."
+
+      - name: Package Release Assets
+        id: package
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          release_dir=.artifacts/release
+          mkdir -p "$release_dir/zip"
+          cp ".artifacts/publish/$APP_NAME.exe" README.md LICENSE THIRD-PARTY-NOTICES.md "$release_dir/zip/"
+
+          zip_name="${APP_NAME}_${VERSION}.zip"
+          installer_name="Installer_${APP_NAME}_${VERSION}.exe"
+          (cd "$release_dir/zip" && 7z a -tzip "../$zip_name" ./* >/dev/null)
+          # The app installs itself when its file name starts with Installer_.
+          cp ".artifacts/publish/$APP_NAME.exe" "$release_dir/$installer_name"
+
+          echo "assets=$zip_name,$installer_name" >> "$GITHUB_OUTPUT"
+
+      - name: Write Release Notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          PREVIOUS_TAG: ${{ steps.plan.outputs.previous_tag }}
+          ASSETS: ${{ steps.package.outputs.assets }}
+        run: |
+          python .github/scripts/release_notes.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --app "$APP_NAME" \
+            --version "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --previous-tag "$PREVIOUS_TAG" \
+            --assets "$ASSETS" \
+            --output .artifacts/release/notes.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$APP_NAME $VERSION" \
+            --notes-file .artifacts/release/notes.md \
+            --latest \
+            ".artifacts/release/${APP_NAME}_${VERSION}.zip" \
+            ".artifacts/release/Installer_${APP_NAME}_${VERSION}.exe"

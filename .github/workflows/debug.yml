@@ -1,0 +1,49 @@
+name: Debug
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    name: NvidiaControlPanelDotNET Debug
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build Debug
+        run: |
+          dotnet build NvidiaControlPanelDotNET.slnx \
+            --configuration Debug \
+            --output .artifacts/debug \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -p:ContinuousIntegrationBuild=true
+
+      - name: Upload Debug Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nvidia-control-panel-dotnet-debug-${{ github.sha }}
+          path: .artifacts/debug/**
+          if-no-files-found: error
+          retention-days: 14

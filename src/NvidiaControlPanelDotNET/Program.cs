@@ -8,6 +8,10 @@ namespace NvidiaControlPanelDotNET;
 
 internal static class Program
 {
+    /// <summary>True when started as the release's Installer_*.exe.</summary>
+    public static bool IsInstallerLaunch { get; } =
+        Path.GetFileName(Environment.ProcessPath ?? string.Empty).StartsWith("Installer_", StringComparison.OrdinalIgnoreCase);
+
     [STAThread]
     public static int Main(string[] args)
     {

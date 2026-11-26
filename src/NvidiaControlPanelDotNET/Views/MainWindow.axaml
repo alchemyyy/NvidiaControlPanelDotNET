@@ -53,7 +53,7 @@
     <Grid>
       <TextBlock Classes="error" Margin="24" FontSize="16" Text="{Binding LoadError}" IsVisible="{Binding !IsAvailable}" />
 
-      <TabControl TabStripPlacement="Left" Padding="20,12" IsVisible="{Binding IsAvailable}">
+      <TabControl TabStripPlacement="Left" Padding="20,12" IsVisible="{Binding IsAvailable}" SelectedIndex="{Binding SelectedTab, Mode=OneTime}">
 
         <!-- ============ System information ============ -->
         <TabItem Header="System information">

@@ -247,6 +247,16 @@ public static class Installer
         if (string.Equals(source, InstallDirectory, StringComparison.OrdinalIgnoreCase)) return;
 
         Directory.CreateDirectory(InstallDirectory);
+
+        // Release builds are one self-contained exe, possibly renamed (Installer_*.exe) and sitting in Downloads:
+        // copy only that file, under the canonical name.
+        if (!File.Exists(Path.Combine(source, "NvidiaControlPanelDotNET.dll")))
+        {
+            File.Copy(Environment.ProcessPath!, InstalledExe, overwrite: true);
+            return;
+        }
+
+        // Framework-dependent development build: copy the whole output folder.
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(InstallDirectory, Path.GetRelativePath(source, file));
