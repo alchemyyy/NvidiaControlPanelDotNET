@@ -1,0 +1,370 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NvidiaControlPanelDotNET.ViewModels"
+        xmlns:svc="using:NvidiaControlPanelDotNET.Services"
+        xmlns:nat="using:NvidiaControlPanelDotNET.Native"
+        x:Class="NvidiaControlPanelDotNET.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="NVIDIA Control Panel .NET"
+        Width="1280" Height="820" MinWidth="900" MinHeight="560">
+
+  <Window.Styles>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="TextBlock.sub">
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#FF6B6B" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.user">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource NvidiaGreen}" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#1AFFFFFF" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="16" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#111" Padding="16,10">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Background="{StaticResource NvidiaGreen}" Width="6" CornerRadius="2" />
+        <TextBlock Text="NVIDIA Control Panel .NET" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Text="⚠ Not elevated: changes will be rejected by the driver"
+                   Classes="error" VerticalAlignment="Center" Margin="24,0,0,0"
+                   IsVisible="{Binding !IsElevated}" />
+      </StackPanel>
+    </Border>
+
+    <Grid>
+      <TextBlock Classes="error" Margin="24" FontSize="16" Text="{Binding LoadError}" IsVisible="{Binding !IsAvailable}" />
+
+      <TabControl TabStripPlacement="Left" Padding="20,12" IsVisible="{Binding IsAvailable}">
+
+        <!-- ============ System information ============ -->
+        <TabItem Header="System information">
+          <ScrollViewer DataContext="{Binding SystemInfo}" x:DataType="vm:SystemInfoViewModel">
+            <StackPanel>
+              <TextBlock Classes="h1" Text="System information" />
+              <TextBlock Classes="sub" Text="Driver, GPU and live sensor data reported by NVAPI. Refreshes every second." />
+              <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Border Classes="card">
+                <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                  <TextBlock Text="Driver version" Opacity="0.7" />
+                  <TextBlock Grid.Column="1" Text="{Binding DriverVersion}" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="1" Text="Driver branch" Opacity="0.7" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DriverBranch}" />
+                  <TextBlock Grid.Row="2" Text="Operating system" Opacity="0.7" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding OperatingSystem}" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding Gpus}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GpuViewModel">
+                    <Border Classes="card">
+                      <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource NvidiaGreen}" />
+                        <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                          <TextBlock Text="Temperature" Opacity="0.7" />
+                          <TextBlock Grid.Column="1" Text="{Binding Temperature}" />
+                          <TextBlock Grid.Row="1" Text="Utilization" Opacity="0.7" />
+                          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Utilization}" />
+                          <TextBlock Grid.Row="2" Text="Video memory" Opacity="0.7" />
+                          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Memory}" />
+                          <ProgressBar Grid.Row="3" Grid.Column="1" Maximum="100" Value="{Binding MemoryPercent}" MaxWidth="400" HorizontalAlignment="Left" Width="400" />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <!-- ============ Manage 3D settings ============ -->
+        <TabItem Header="Manage 3D settings">
+          <Grid DataContext="{Binding Manage3D}" x:DataType="vm:Manage3DViewModel"
+                ColumnDefinitions="320,16,*" RowDefinitions="Auto,*,Auto">
+
+            <StackPanel Grid.ColumnSpan="3">
+              <TextBlock Classes="h1" Text="Manage 3D settings" />
+              <TextBlock Classes="sub" Text="Global settings apply to every program; program profiles override them. Values written by you are highlighted green." />
+              <TextBlock Classes="error" Text="{Binding Error}" Margin="0,0,0,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+
+            <!-- Profile list -->
+            <DockPanel Grid.Row="1">
+              <TextBox DockPanel.Dock="Top" PlaceholderText="Search profiles…" Text="{Binding ProfileFilter}" Margin="0,0,0,6" />
+              <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,6,0,0">
+                <Button HorizontalAlignment="Stretch" Content="Add program (browse .exe)…" Click="OnBrowseProgram" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBox PlaceholderText="New profile name" Text="{Binding NewProfileName}" />
+                  <Button Grid.Column="1" Content="Create" Command="{Binding CreateProfileCommand}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                  <Button HorizontalAlignment="Stretch" Content="Delete profile" Command="{Binding DeleteProfileCommand}" IsEnabled="{Binding IsProgramProfile}" />
+                  <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Reload" Command="{Binding ReloadAllCommand}" />
+                </Grid>
+              </StackPanel>
+              <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProfileItem">
+                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+
+            <!-- Settings -->
+            <DockPanel Grid.Row="1" Grid.Column="2">
+              <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+                <TextBlock Text="{Binding SelectedProfile.Display, FallbackValue=''}" FontSize="16" FontWeight="SemiBold" />
+                <Border Classes="card" Padding="10" IsVisible="{Binding IsProgramProfile}">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Programs using this profile" Opacity="0.7" />
+                    <ListBox ItemsSource="{Binding Applications}" SelectedItem="{Binding SelectedApplication}" MaxHeight="110" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                      <TextBox PlaceholderText="executable.exe" Text="{Binding NewApplicationName}" />
+                      <Button Grid.Column="1" Content="Add" Command="{Binding AddApplicationCommand}" />
+                      <Button Grid.Column="2" Content="Remove selected" Command="{Binding RemoveApplicationCommand}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                  <TextBox PlaceholderText="Filter settings by name or hex ID…" Text="{Binding SettingFilter}" />
+                  <CheckBox Grid.Column="1" Content="Only modified" IsChecked="{Binding ShowOnlyModified}" />
+                  <CheckBox Grid.Column="2" Content="Show undocumented" IsChecked="{Binding ShowUndocumented}" />
+                </Grid>
+              </StackPanel>
+
+              <ListBox ItemsSource="{Binding Rows}" Background="Transparent">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem">
+                    <Setter Property="Padding" Value="6,3" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.DataTemplates>
+                  <DataTemplate DataType="vm:SettingGroupHeader">
+                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,2"
+                               Foreground="{StaticResource NvidiaGreen}" />
+                  </DataTemplate>
+                  <DataTemplate DataType="vm:SettingItemViewModel">
+                    <Grid ColumnDefinitions="2*,2*,110,130,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding ToolTip}">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Classes.user="{Binding IsUserDefined}" FontStyle="{Binding IsDirty, Converter={x:Static vm:Converters.DirtyToItalic}}" />
+                      <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="{Binding IsDword}"
+                                ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="svc:SettingOption">
+                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBox Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding !IsDword}" IsReadOnly="{Binding IsBinary}"
+                               Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" />
+                      <TextBox Grid.Column="2" IsVisible="{Binding IsDword}" FontFamily="Consolas,monospace"
+                               Text="{Binding HexValue, UpdateSourceTrigger=LostFocus}" />
+                      <TextBlock Grid.Column="3" Text="{Binding Source}" Opacity="0.6" FontSize="12" VerticalAlignment="Center" />
+                      <Button Grid.Column="4" Content="↺" ToolTip.Tip="Restore default" Command="{Binding RestoreDefaultCommand}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.DataTemplates>
+              </ListBox>
+            </DockPanel>
+
+            <Grid Grid.Row="2" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,10,0,0">
+              <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Opacity="0.7" />
+              <Button Grid.Column="1" Content="Restore profile defaults" Command="{Binding RestoreProfileDefaultsCommand}" />
+              <Button Grid.Column="2" Content="Revert" Command="{Binding RevertCommand}" />
+              <Button Grid.Column="3" Classes="accent" Command="{Binding ApplyCommand}">
+                <TextBlock>
+                  <Run Text="Apply" />
+                  <Run Text="{Binding PendingChanges, StringFormat=' ({0})'}" />
+                </TextBlock>
+              </Button>
+            </Grid>
+          </Grid>
+        </TabItem>
+
+        <!-- ============ Change resolution ============ -->
+        <TabItem Header="Change resolution">
+          <ScrollViewer DataContext="{Binding Resolution}" x:DataType="vm:ResolutionViewModel">
+            <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+              <TextBlock Classes="h1" Text="Change resolution" />
+              <TextBlock Classes="sub" Text="Resolution, refresh rate and orientation are set through Windows; output color through the NVIDIA driver." />
+              <TextBlock Classes="error" Text="{Binding Error}" Margin="0,0,0,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+              <TextBlock Text="1. Select the display you would like to change." FontWeight="SemiBold" Margin="0,0,0,6" />
+              <ComboBox ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}" MinWidth="420" Margin="0,0,0,4">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="nat:GdiDisplay">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="{Binding CurrentMode, StringFormat='Current: {0}'}" Opacity="0.7" Margin="0,0,0,16" />
+
+              <TextBlock Text="2. Choose the resolution." FontWeight="SemiBold" Margin="0,0,0,6" />
+              <Border Classes="card">
+                <Grid ColumnDefinitions="160,280" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                  <TextBlock Text="Resolution" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Resolutions}" SelectedItem="{Binding SelectedResolution}" MaxDropDownHeight="400" />
+                  <TextBlock Grid.Row="1" Text="Refresh rate" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding RefreshRates}" SelectedItem="{Binding SelectedRefreshRate}" />
+                  <TextBlock Grid.Row="2" Text="Orientation" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Orientations}" SelectedItem="{Binding SelectedOrientation}" />
+                  <Button Grid.Row="3" Grid.Column="1" Classes="accent" Content="Apply" Command="{Binding ApplyModeCommand}" HorizontalAlignment="Right" />
+                </Grid>
+              </Border>
+              <Border Classes="card" Background="#3376B900" IsVisible="{Binding IsConfirming}">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <TextBlock VerticalAlignment="Center" Text="{Binding ConfirmRemaining, StringFormat='Keep these display settings? Reverting in {0} s.'}" />
+                  <Button Classes="accent" Content="Keep changes" Command="{Binding KeepModeCommand}" />
+                  <Button Content="Revert" Command="{Binding RevertModeCommand}" />
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="3. Apply the following settings." FontWeight="SemiBold" Margin="0,8,0,6" />
+              <Border Classes="card" IsVisible="{Binding HasNvidiaColor}">
+                <StackPanel Spacing="8">
+                  <RadioButton GroupName="colorPolicy" Content="Use default color settings" IsChecked="{Binding !UseNvidiaColorSettings}" />
+                  <RadioButton GroupName="colorPolicy" Content="Use NVIDIA color settings" IsChecked="{Binding UseNvidiaColorSettings}" />
+                  <Grid ColumnDefinitions="200,280" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" Margin="24,4,0,0">
+                    <TextBlock Text="Desktop color depth" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding DesktopColorDepth}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Text="Output color format" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ColorFormats}" SelectedItem="{Binding SelectedColorFormat}" IsEnabled="{Binding UseNvidiaColorSettings}" />
+                    <TextBlock Grid.Row="2" Text="Output color depth" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ColorDepths}" SelectedItem="{Binding SelectedColorDepth}" IsEnabled="{Binding UseNvidiaColorSettings}" />
+                    <TextBlock Grid.Row="3" Text="Output dynamic range" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DynamicRanges}" SelectedItem="{Binding SelectedDynamicRange}" IsEnabled="{Binding UseNvidiaColorSettings}" />
+                    <Button Grid.Row="4" Grid.Column="1" Classes="accent" Content="Apply" Command="{Binding ApplyColorCommand}" HorizontalAlignment="Right" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding Status}" Opacity="0.7" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <!-- ============ Adjust desktop color ============ -->
+        <TabItem Header="Adjust desktop color">
+          <ScrollViewer DataContext="{Binding DisplayColor}" x:DataType="vm:DisplayColorViewModel">
+            <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+              <TextBlock Classes="h1" Text="Adjust desktop color settings" />
+              <TextBlock Classes="sub" Text="{Binding Status}" />
+              <TextBlock Classes="error" Text="{Binding Error}" Margin="0,0,0,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <ItemsControl ItemsSource="{Binding Displays}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DesktopColorItem">
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                          <RadioButton Content="Use NVIDIA settings" IsChecked="{Binding UseNvidiaSettings}" />
+                          <RadioButton Content="Other applications control color settings" IsChecked="{Binding !UseNvidiaSettings}" />
+                        </StackPanel>
+                        <Grid ColumnDefinitions="140,*,70" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="12">
+                          <TextBlock Text="Color channel" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Channels}" SelectedItem="{Binding Channel}" MinWidth="160" />
+                          <TextBlock Grid.Row="1" Text="Brightness" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Brightness}" />
+                          <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding BrightnessText}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Row="2" Text="Contrast" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Contrast}" />
+                          <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding ContrastText}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Row="3" Text="Gamma" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0.3" Maximum="2.8" Value="{Binding Gamma}" />
+                          <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding GammaText}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Row="4" Text="Digital vibrance" VerticalAlignment="Center" IsVisible="{Binding HasVibrance}" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="{Binding VibranceMin}" Maximum="{Binding VibranceMax}" Value="{Binding Vibrance}"
+                                  IsSnapToTickEnabled="True" TickFrequency="1" IsVisible="{Binding HasVibrance}" />
+                          <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding VibranceText}" VerticalAlignment="Center" IsVisible="{Binding HasVibrance}" />
+                          <TextBlock Grid.Row="5" Text="Hue" VerticalAlignment="Center" IsVisible="{Binding HasHue}" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="359" Value="{Binding Hue}"
+                                  IsSnapToTickEnabled="True" TickFrequency="1" IsVisible="{Binding HasHue}" />
+                          <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding HueText}" VerticalAlignment="Center" IsVisible="{Binding HasHue}" />
+                        </Grid>
+                        <Button Content="Restore defaults" Command="{Binding RestoreCommand}" HorizontalAlignment="Right" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <!-- ============ Developer ============ -->
+        <TabItem Header="Developer">
+          <StackPanel DataContext="{Binding Developer}" x:DataType="vm:DeveloperViewModel" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Classes="h1" Text="Manage GPU performance counters" />
+            <TextBlock Classes="sub" Text="Profilers such as Nsight Graphics/Compute, PIX and RenderDoc read GPU performance counters. By default the driver allows this for administrators only." />
+            <TextBlock Classes="error" Text="{Binding Error}" Margin="0,0,0,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <RadioButton GroupName="perf" Content="Allow access to the GPU performance counters to all users" IsChecked="{Binding AllowAllUsers}" />
+                <RadioButton GroupName="perf" Content="Restrict access to the GPU performance counters to admin users only" IsChecked="{Binding RestrictToAdmins}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Status}" Opacity="0.7" TextWrapping="Wrap" />
+          </StackPanel>
+        </TabItem>
+
+        <!-- ============ Installation ============ -->
+        <TabItem Header="Installation">
+          <ScrollViewer DataContext="{Binding Setup}" x:DataType="vm:SetupViewModel">
+            <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+              <TextBlock Classes="h1" Text="Installation" />
+              <TextBlock Classes="sub">
+                Installing copies this app to Program Files, keeps the NVIDIA Display Container service (NVDisplay.Container.exe) disabled
+                across reboots and driver updates, routes every launch of the NVIDIA Control Panel (nvcplui.exe) here, and re-applies desktop color settings at sign-in.
+                Uninstalling reverses all of it and turns the container service back on.
+              </TextBlock>
+              <TextBlock Classes="error" Text="{Binding Error}" Margin="0,0,0,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Border Classes="card">
+                <Grid ColumnDefinitions="280,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                  <TextBlock Text="Installed files" Opacity="0.7" />
+                  <TextBlock Grid.Column="1" Text="{Binding State.FilesInstalled, FallbackValue=?}" />
+                  <TextBlock Grid.Row="1" Text="Control Panel redirect (nvcplui.exe)" Opacity="0.7" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding State.Redirect, FallbackValue=?}" />
+                  <TextBlock Grid.Row="2" Text="Container suppression task" Opacity="0.7" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding State.SuppressTask, FallbackValue=?}" />
+                  <TextBlock Grid.Row="3" Text="Desktop color restore task" Opacity="0.7" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding State.ColorTask, FallbackValue=?}" />
+                  <TextBlock Grid.Row="4" Text="NVDisplay.Container service start" Opacity="0.7" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding State.ContainerStartMode, FallbackValue=?}" />
+                  <TextBlock Grid.Row="5" Text="NVDisplay.Container processes" Opacity="0.7" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding State.ContainerProcesses, FallbackValue=?}" />
+                </Grid>
+              </Border>
+              <TextBlock Text="{Binding InstallDirectory, StringFormat='Install location: {0}'}" Opacity="0.7" Margin="0,0,0,8" />
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                <Button Classes="accent" Content="Install / Repair" Command="{Binding InstallCommand}" />
+                <Button Content="Uninstall" Command="{Binding UninstallCommand}" />
+                <Button Content="Suppress container now" Command="{Binding SuppressNowCommand}" />
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Log}" FontFamily="Consolas,monospace" FontSize="12" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </DockPanel>
+</Window>

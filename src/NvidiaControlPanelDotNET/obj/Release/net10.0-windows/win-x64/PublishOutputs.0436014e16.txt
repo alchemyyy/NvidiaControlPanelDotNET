@@ -1,0 +1,4 @@
+C:\Users\Alchemy\Desktop\NvidiaControlPanelDotNET\artifacts\publish\NvidiaControlPanelDotNET.pdb
+C:\Users\Alchemy\Desktop\NvidiaControlPanelDotNET\artifacts\publish\libHarfBuzzSharp.pdb
+C:\Users\Alchemy\Desktop\NvidiaControlPanelDotNET\artifacts\publish\libSkiaSharp.pdb
+C:\Users\Alchemy\Desktop\NvidiaControlPanelDotNET\artifacts\publish\NvidiaControlPanelDotNET.exe
